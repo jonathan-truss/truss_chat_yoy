@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Truss — Support Volume & Effort</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #161920;
+    --border: #2a2f3e;
+    --text: #e8eaf0;
+    --muted: #7b82a0;
+    --blue: #4f9cf9;
+    --purple: #a78bfa;
+    --green: #34d399;
+    --orange: #f97316;
+    --red: #f43f5e;
+    --teal: #2dd4bf;
+    --yellow: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; padding: 28px 32px; min-height: 100vh; }
+
+  /* Header */
+  .page-header { margin-bottom: 22px; }
+  .page-header h1 { font-size: 21px; font-weight: 700; letter-spacing: -0.4px; }
+  .page-header p { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+
+  /* Note strip */
+  .note { font-size: 11.5px; color: var(--muted); background: rgba(42,47,62,0.5); border: 1px solid var(--border); border-radius: 8px; padding: 9px 14px; margin-bottom: 18px; line-height: 1.6; }
+  .note strong { color: var(--text); }
+
+  /* KPIs */
+  .kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 11px; margin-bottom: 18px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; }
+  .kpi .label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 5px; }
+  .kpi .val { font-size: 23px; font-weight: 700; font-family: 'DM Mono', monospace; line-height: 1.2; }
+  .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .kpi .yoy { font-size: 11px; font-weight: 600; margin-top: 5px; padding: 2px 7px; border-radius: 999px; display: inline-block; }
+  .yoy.up   { background: rgba(244,63,94,0.15);  color: var(--red); }
+  .yoy.down { background: rgba(52,211,153,0.15); color: var(--green); }
+  .yoy.flat { background: rgba(123,130,160,0.12);color: var(--muted); }
+
+  /* Cards */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin-bottom: 13px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 17px 19px; }
+  .card.full { grid-column: span 2; }
+  .card h2 { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  .card .desc { font-size: 11px; color: var(--muted); margin-bottom: 11px; line-height: 1.5; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; }
+  .li { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+  .dot  { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+  .dash { width: 16px; height: 0; border-top: 2px dashed; flex-shrink: 0; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 11px; }
+  .tab { padding: 4px 12px; border-radius: 6px; font-size: 11px; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--muted); transition: all 0.12s; font-family: 'DM Sans', sans-serif; }
+  .tab.active { background: rgba(79,156,249,0.12); border-color: rgba(79,156,249,0.35); color: var(--blue); }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th { text-align: left; padding: 7px 9px; color: var(--muted); font-weight: 500; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 8px 9px; border-bottom: 1px solid rgba(42,47,62,0.4); font-family: 'DM Mono', monospace; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  .tag { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; }
+  .tag.up   { background: rgba(244,63,94,0.15);  color: var(--red); }
+  .tag.down { background: rgba(52,211,153,0.15); color: var(--green); }
+  .tag.flat { background: rgba(123,130,160,0.12);color: var(--muted); }
+  .tag.warn { background: rgba(249,115,22,0.15); color: var(--orange); }
+  .col-h { color: var(--text) !important; font-weight: 600; }
+  .sep { border-left: 1px solid var(--border) !important; }
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <h1>Support Volume &amp; Effort — Weekly Trends</h1>
+  <p>Messages per active user &middot; Intercom export vs user growth data &middot; Mar 4, 2026</p>
+</div>
+
+<div class="note">
+  <strong>How to read this:</strong>
+  All rates are divided by active users that week, so they're comparable across periods regardless of growth.
+  <strong>User messages</strong> = total replies sent by customers.
+  <strong>CS messages</strong> = total replies sent by the support team.
+  Unique chat count is shown as context; note that chats are now closed more promptly than in early 2025, which inflates the 2026 count relative to prior periods.
+</div>
+
+<div class="kpi-row">
+  <div class="kpi">
+    <div class="label">Active users</div>
+    <div class="val" style="color:var(--green)">2,916</div>
+    <div class="sub">week of Mar 2 '26</div>
+    <div class="yoy up">+302% vs same week LY</div>
+  </div>
+  <div class="kpi">
+    <div class="label">User msg rate</div>
+    <div class="val" style="color:var(--teal)">44%</div>
+    <div class="sub">user msgs ÷ users · Feb 23</div>
+    <div class="yoy up">+6.8pp vs 37.6% LY</div>
+  </div>
+  <div class="kpi">
+    <div class="label">CS msg rate</div>
+    <div class="val" style="color:var(--yellow)">39%</div>
+    <div class="sub">CS msgs ÷ users · Feb 23</div>
+    <div class="yoy flat">~flat vs 46.2% LY</div>
+  </div>
+  <div class="kpi">
+    <div class="label">Peak user msg rate</div>
+    <div class="val" style="color:var(--red)">74%</div>
+    <div class="sub">Jan 26 '26 · 2,033 msgs</div>
+    <div class="yoy up">+16.5pp vs 57.5% LY</div>
+  </div>
+  <div class="kpi">
+    <div class="label">Peak CS msg rate</div>
+    <div class="val" style="color:var(--red)">66%</div>
+    <div class="sub">Jan 26 '26 · 1,803 msgs</div>
+    <div class="yoy up">+8pp vs 57.8% LY</div>
+  </div>
+</div>
+
+<div class="grid-2">
+
+  <!-- Full timeline -->
+  <div class="card full">
+    <h2>Message Rates per Active User — Full Timeline (Jan 2025 → Mar 2026)</h2>
+    <p class="desc">User messages and CS messages each week, normalised by total active users. The ' suffix marks 2026 weeks.</p>
+    <div class="tabs">
+      <button class="tab active" onclick="tlSwitch('both',this)">All metrics</button>
+      <button class="tab" onclick="tlSwitch('user',this)">User messages</button>
+      <button class="tab" onclick="tlSwitch('team',this)">CS messages</button>
+      <button class="tab" onclick="tlSwitch('chats',this)">Chat count</button>
+    </div>
+    <div class="legend">
+      <div class="li"><div class="dot" style="background:var(--teal)"></div>User message rate %</div>
+      <div class="li"><div class="dot" style="background:var(--yellow)"></div>CS message rate %</div>
+      <div class="li"><div class="dot" style="background:rgba(79,156,249,0.4)"></div>Chat rate % (context)</div>
+    </div>
+    <canvas id="timeline" height="80"></canvas>
+  </div>
+
+  <!-- YoY user messages -->
+  <div class="card">
+    <h2>YoY — User Message Rate %</h2>
+    <p class="desc">Same calendar week: 2026 (teal solid) vs 2025 (purple dashed). Mar 2 '26 is a partial week.</p>
+    <div class="legend">
+      <div class="li"><div class="dot" style="background:var(--teal)"></div>2026</div>
+      <div class="li"><div class="dash" style="border-color:var(--purple)"></div>2025</div>
+    </div>
+    <canvas id="yoy_user" height="160"></canvas>
+  </div>
+
+  <!-- YoY CS messages -->
+  <div class="card">
+    <h2>YoY — CS Message Rate %</h2>
+    <p class="desc">CS team replies per week ÷ active users. Reflects team workload on a per-user basis.</p>
+    <div class="legend">
+      <div class="li"><div class="dot" style="background:var(--yellow)"></div>2026</div>
+      <div class="li"><div class="dash" style="border-color:var(--purple)"></div>2025</div>
+    </div>
+    <canvas id="yoy_team" height="160"></canvas>
+  </div>
+
+  <!-- YoY total messages -->
+  <div class="card">
+    <h2>YoY — Total Messages per User (User + CS)</h2>
+    <p class="desc">Combined volume of all messages in support conversations, normalised by active users.</p>
+    <div class="legend">
+      <div class="li"><div class="dot" style="background:var(--blue)"></div>2026 total</div>
+      <div class="li"><div class="dash" style="border-color:var(--purple)"></div>2025 total</div>
+    </div>
+    <canvas id="yoy_total" height="160"></canvas>
+  </div>
+
+  <!-- YoY chat count -->
+  <div class="card">
+    <h2>YoY — Chat Rate % (conversations ÷ users)</h2>
+    <p class="desc">Higher in 2026 partly due to improved chat closing — previously multiple issues stayed in one open conversation.</p>
+    <div class="legend">
+      <div class="li"><div class="dot" style="background:rgba(79,156,249,0.6)"></div>2026</div>
+      <div class="li"><div class="dash" style="border-color:var(--purple)"></div>2025</div>
+    </div>
+    <canvas id="yoy_chat" height="160"></canvas>
+  </div>
+
+</div>
+
+<!-- Detail table -->
+<div class="card">
+  <h2>Week-by-Week Detail — YoY Overlap</h2>
+  <p class="desc" style="margin-bottom:11px">All rates as % of active users that week. Δ = 2026 minus 2025 in percentage points.</p>
+  <table>
+    <thead>
+      <tr>
+        <th rowspan="2" style="vertical-align:bottom">Week</th>
+        <th colspan="5" class="sep" style="color:var(--teal)">2026</th>
+        <th colspan="5" class="sep" style="color:var(--purple)">2025</th>
+        <th colspan="3" class="sep">Δ (pp)</th>
+      </tr>
+      <tr>
+        <th class="sep">Users</th>
+        <th>User msgs</th>
+        <th>CS msgs</th>
+        <th>Total msgs</th>
+        <th>Chats</th>
+        <th class="sep">Users</th>
+        <th>User msgs</th>
+        <th>CS msgs</th>
+        <th>Total msgs</th>
+        <th>Chats</th>
+        <th class="sep">User msgs</th>
+        <th>CS msgs</th>
+        <th>Total msgs</th>
+      </tr>
+    </thead>
+    <tbody id="tbl"></tbody>
+  </table>
+</div>
+
+<script>
+// ── Data ─────────────────────────────────────────────────────────────────────
+const yoy = [
+  {w:"Dec 29",u26:2342, c26:56, ur26:443, tr26:329, u25:726, c25:13, ur25:168,tr25:157},
+  {w:"Jan 5", u26:2498, c26:185,ur26:987, tr26:774, u25:748, c25:46, ur25:447,tr25:454},
+  {w:"Jan 12",u26:2606, c26:240,ur26:1349,tr26:1113,u25:773, c25:46, ur25:308,tr25:329},
+  {w:"Jan 19",u26:2679, c26:317,ur26:1711,tr26:1496,u25:803, c25:58, ur25:824,tr25:838},
+  {w:"Jan 26",u26:2750, c26:330,ur26:2033,tr26:1803,u25:832, c25:49, ur25:478,tr25:481},
+  {w:"Feb 2", u26:2812, c26:345,ur26:1883,tr26:1734,u25:848, c25:49, ur25:575,tr25:618},
+  {w:"Feb 9", u26:2831, c26:317,ur26:1608,tr26:1513,u25:857, c25:79, ur25:805,tr25:760},
+  {w:"Feb 16",u26:2875, c26:264,ur26:1246,tr26:1047,u25:868, c25:89, ur25:518,tr25:583},
+  {w:"Feb 23",u26:2903, c26:265,ur26:1291,tr26:1134,u25:877, c25:58, ur25:330,tr25:405},
+  {w:"Mar 2*",u26:2916, c26:89, ur26:387, tr26:386, u25:882, c25:58, ur25:361,tr25:399}
+];
+yoy.forEach(d => {
+  d.cr26  = +((d.c26  / d.u26) * 100).toFixed(2);
+  d.urr26 = +((d.ur26 / d.u26) * 100).toFixed(2);
+  d.trr26 = +((d.tr26 / d.u26) * 100).toFixed(2);
+  d.tot26 = +((d.ur26 + d.tr26) / d.u26 * 100).toFixed(2);
+  d.cr25  = +((d.c25  / d.u25) * 100).toFixed(2);
+  d.urr25 = +((d.ur25 / d.u25) * 100).toFixed(2);
+  d.trr25 = +((d.tr25 / d.u25) * 100).toFixed(2);
+  d.tot25 = +((d.ur25 + d.tr25) / d.u25 * 100).toFixed(2);
+});
+
+const full = [
+  {w:"Jan 6",  u:748,  c:46,  ur:447, tr:454},
+  {w:"Jan 13", u:773,  c:46,  ur:308, tr:329},
+  {w:"Jan 20", u:803,  c:58,  ur:824, tr:838},
+  {w:"Jan 27", u:832,  c:49,  ur:478, tr:481},
+  {w:"Feb 3",  u:848,  c:49,  ur:575, tr:618},
+  {w:"Feb 10", u:857,  c:79,  ur:805, tr:760},
+  {w:"Feb 17", u:868,  c:89,  ur:518, tr:583},
+  {w:"Feb 24", u:877,  c:58,  ur:330, tr:405},
+  {w:"Mar 3",  u:882,  c:58,  ur:361, tr:399},
+  {w:"Mar 10", u:886,  c:39,  ur:321, tr:318},
+  {w:"Mar 17", u:893,  c:43,  ur:236, tr:286},
+  {w:"Mar 24", u:894,  c:43,  ur:228, tr:278},
+  {w:"Mar 31", u:895,  c:36,  ur:195, tr:210},
+  {w:"Apr 7",  u:895,  c:41,  ur:254, tr:235},
+  {w:"Apr 14", u:896,  c:15,  ur:84,  tr:101},
+  {w:"Apr 21", u:905,  c:21,  ur:112, tr:104},
+  {w:"Apr 28", u:944,  c:17,  ur:125, tr:119},
+  {w:"May 5",  u:960,  c:12,  ur:84,  tr:95},
+  {w:"May 12", u:964,  c:15,  ur:118, tr:109},
+  {w:"May 19", u:993,  c:9,   ur:70,  tr:76},
+  {w:"May 26", u:1004, c:14,  ur:75,  tr:95},
+  {w:"Jun 2",  u:1020, c:25,  ur:133, tr:156},
+  {w:"Jun 9",  u:1033, c:20,  ur:155, tr:195},
+  {w:"Jun 16", u:1050, c:21,  ur:136, tr:163},
+  {w:"Jun 23", u:1060, c:22,  ur:271, tr:250},
+  {w:"Jun 30", u:1103, c:20,  ur:166, tr:175},
+  {w:"Jul 7",  u:1128, c:25,  ur:242, tr:258},
+  {w:"Jul 14", u:1151, c:28,  ur:251, tr:261},
+  {w:"Jul 21", u:1315, c:29,  ur:212, tr:245},
+  {w:"Jul 28", u:1347, c:24,  ur:187, tr:180},
+  {w:"Aug 4",  u:1374, c:41,  ur:342, tr:342},
+  {w:"Aug 11", u:1389, c:37,  ur:311, tr:317},
+  {w:"Aug 18", u:1458, c:37,  ur:282, tr:263},
+  {w:"Aug 25", u:1489, c:46,  ur:307, tr:288},
+  {w:"Sep 1",  u:1515, c:45,  ur:283, tr:280},
+  {w:"Sep 8",  u:1546, c:44,  ur:276, tr:289},
+  {w:"Sep 15", u:1578, c:41,  ur:364, tr:384},
+  {w:"Sep 22", u:1606, c:44,  ur:343, tr:331},
+  {w:"Sep 29", u:1634, c:64,  ur:340, tr:317},
+  {w:"Oct 6",  u:1644, c:52,  ur:246, tr:210},
+  {w:"Oct 13", u:1661, c:38,  ur:235, tr:207},
+  {w:"Oct 20", u:1690, c:33,  ur:239, tr:202},
+  {w:"Oct 27", u:1780, c:26,  ur:175, tr:156},
+  {w:"Nov 3",  u:1825, c:47,  ur:354, tr:237},
+  {w:"Nov 10", u:1878, c:38,  ur:215, tr:148},
+  {w:"Nov 17", u:1926, c:56,  ur:248, tr:176},
+  {w:"Nov 24", u:1971, c:37,  ur:221, tr:166},
+  {w:"Dec 1",  u:2072, c:53,  ur:375, tr:317},
+  {w:"Dec 8",  u:2201, c:58,  ur:504, tr:348},
+  {w:"Dec 15", u:2267, c:73,  ur:392, tr:263},
+  {w:"Dec 22", u:2301, c:49,  ur:213, tr:173},
+  {w:"Dec 29", u:2342, c:56,  ur:443, tr:329},
+  {w:"Jan 5'", u:2498, c:185, ur:987, tr:774},
+  {w:"Jan 12'",u:2606, c:240, ur:1349,tr:1113},
+  {w:"Jan 19'",u:2679, c:317, ur:1711,tr:1496},
+  {w:"Jan 26'",u:2750, c:330, ur:2033,tr:1803},
+  {w:"Feb 2'", u:2812, c:345, ur:1883,tr:1734},
+  {w:"Feb 9'", u:2831, c:317, ur:1608,tr:1513},
+  {w:"Feb 16'",u:2875, c:264, ur:1246,tr:1047},
+  {w:"Feb 23'",u:2903, c:265, ur:1291,tr:1134},
+  {w:"Mar 2'*",u:2916, c:89,  ur:387, tr:386}
+];
+full.forEach(d => {
+  d.urr  = +((d.ur / d.u) * 100).toFixed(2);
+  d.trr  = +((d.tr / d.u) * 100).toFixed(2);
+  d.tot  = +((d.ur + d.tr) / d.u * 100).toFixed(2);
+  d.cr   = +((d.c  / d.u) * 100).toFixed(2);
+});
+
+// ── Chart helpers ─────────────────────────────────────────────────────────────
+const gc   = id => document.getElementById(id).getContext("2d");
+const grid = "rgba(42,47,62,0.8)";
+const tx   = "#7b82a0";
+const baseOpts = {
+  responsive: true,
+  interaction: {mode:"index", intersect:false},
+  plugins: {
+    legend: {display:false},
+    tooltip: {backgroundColor:"#1e2230", borderColor:"#2a2f3e", borderWidth:1,
+              titleColor:"#e8eaf0", bodyColor:"#7b82a0", padding:10}
+  }
+};
+const xSc = {ticks:{color:tx, font:{size:9}, maxRotation:50}, grid:{color:grid}};
+const ySc = (lbl) => ({
+  ticks:{color:tx, font:{size:10}, callback:v=>v+"%"},
+  grid:{color:grid},
+  title:{display:true, text:lbl, color:tx, font:{size:10}}
+});
+
+// ── Full timeline ─────────────────────────────────────────────────────────────
+const tlChart = new Chart(gc("timeline"), {
+  data: {
+    labels: full.map(d=>d.w),
+    datasets: [
+      {type:"line", label:"User msg rate %", data:full.map(d=>d.urr),
+       borderColor:"#2dd4bf", backgroundColor:"rgba(45,212,191,0.06)",
+       borderWidth:2, pointRadius:2, pointHoverRadius:5, tension:0.3, fill:true, yAxisID:"y", order:1},
+      {type:"line", label:"CS msg rate %",   data:full.map(d=>d.trr),
+       borderColor:"#fbbf24", backgroundColor:"rgba(251,191,36,0.04)",
+       borderWidth:2, pointRadius:2, pointHoverRadius:5, tension:0.3, fill:false, yAxisID:"y", order:2},
+      {type:"line", label:"Chat rate %",     data:full.map(d=>d.cr),
+       borderColor:"rgba(79,156,249,0.45)",
+       borderWidth:1.5, borderDash:[4,3], pointRadius:1, pointHoverRadius:4, tension:0.3, fill:false, yAxisID:"y", order:3}
+    ]
+  },
+  options: {
+    ...baseOpts,
+    scales: {x:xSc, y:ySc("Rate % of active users")}
+  }
+});
+
+function tlSwitch(mode, btn) {
+  document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  const ds = tlChart.data.datasets;
+  ds[0].hidden = !["both","user"].includes(mode);
+  ds[1].hidden = !["both","team"].includes(mode);
+  ds[2].hidden = !["both","chats"].includes(mode);
+  tlChart.update();
+}
+
+// ── YoY line factory ──────────────────────────────────────────────────────────
+function yoyLine(canvasId, d26, d25, label) {
+  new Chart(gc(canvasId), {
+    type:"line",
+    data: {
+      labels: yoy.map(d=>d.w),
+      datasets: [
+        {label:"2026", data:d26,
+         borderColor: label==="CS"?"#fbbf24":"#2dd4bf",
+         borderWidth:2.5, pointRadius:4, pointHoverRadius:6, tension:0.3, fill:false},
+        {label:"2025", data:d25,
+         borderColor:"#a78bfa", borderDash:[5,3],
+         borderWidth:2, pointRadius:4, pointHoverRadius:6, tension:0.3, fill:false}
+      ]
+    },
+    options: {...baseOpts, scales:{x:xSc, y:ySc("Rate % of active users")}}
+  });
+}
+
+yoyLine("yoy_user",  yoy.map(d=>d.urr26), yoy.map(d=>d.urr25), "User");
+yoyLine("yoy_team",  yoy.map(d=>d.trr26), yoy.map(d=>d.trr25), "CS");
+yoyLine("yoy_total", yoy.map(d=>d.tot26), yoy.map(d=>d.tot25), "Total");
+
+// Chat rate YoY (dimmer since it has the caveat)
+new Chart(gc("yoy_chat"), {
+  type:"line",
+  data: {
+    labels: yoy.map(d=>d.w),
+    datasets: [
+      {label:"2026", data:yoy.map(d=>d.cr26),
+       borderColor:"rgba(79,156,249,0.65)", borderWidth:2.5, pointRadius:4, pointHoverRadius:6, tension:0.3, fill:false},
+      {label:"2025", data:yoy.map(d=>d.cr25),
+       borderColor:"rgba(167,139,250,0.5)", borderDash:[5,3], borderWidth:2, pointRadius:4, pointHoverRadius:6, tension:0.3, fill:false}
+    ]
+  },
+  options: {...baseOpts, scales:{x:xSc, y:ySc("Unique chats ÷ users %")}}
+});
+
+// ── Table ─────────────────────────────────────────────────────────────────────
+const tbody = document.getElementById("tbl");
+yoy.forEach(d => {
+  const partial = d.w.includes("*");
+
+  const delta = (v26, v25) => {
+    if (partial) return `<span class="tag warn">Partial</span>`;
+    const diff = (v26 - v25).toFixed(1);
+    const cls  = parseFloat(diff) > 1 ? "up" : parseFloat(diff) < -1 ? "down" : "flat";
+    return `<span class="tag ${cls}">${parseFloat(diff)>0?"+":""}${diff}pp</span>`;
+  };
+
+  tbody.innerHTML += `<tr>
+    <td style="color:var(--text);font-family:'DM Sans',sans-serif;font-weight:500">${d.w}</td>
+    <td class="sep">${d.u26.toLocaleString()}</td>
+    <td style="color:var(--teal);font-weight:600">${d.urr26}%</td>
+    <td style="color:var(--yellow);font-weight:600">${d.trr26}%</td>
+    <td style="color:var(--blue);font-weight:600">${d.tot26}%</td>
+    <td style="color:var(--muted)">${d.cr26}%</td>
+    <td class="sep">${d.u25.toLocaleString()}</td>
+    <td style="color:var(--teal)">${d.urr25}%</td>
+    <td style="color:var(--yellow)">${d.trr25}%</td>
+    <td style="color:var(--blue)">${d.tot25}%</td>
+    <td style="color:var(--muted)">${d.cr25}%</td>
+    <td class="sep">${delta(d.urr26, d.urr25)}</td>
+    <td>${delta(d.trr26, d.trr25)}</td>
+    <td>${delta(d.tot26, d.tot25)}</td>
+  </tr>`;
+});
+</script>
+</body>
+</html>
